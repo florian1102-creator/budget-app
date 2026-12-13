@@ -3,15 +3,14 @@
 Web-App (eine Datei: `index.html`), läuft im Handy-Browser – keine Installation nötig.
 
 ## Funktionen
-- **X01** (301 / 501 / 701), Double Out oder Single Out, Bust-Erkennung, Legs, 3-Dart-Average, Checkout-Vorschläge
-- **Eingabe**: Zahlentasten (Single/Double/Triple), Antippen einer Dartscheibe oder **automatisch per Kamera**
-- **Kamera-Erkennung**: Handy fest vor der Scheibe aufstellen → „Kalibrieren“ → die 4 Punkte auf den äußeren
-  Doppelring bei 20, 6, 3 und 11 ziehen → „Fertig“. Danach erkennt die App neue Darts per Bildvergleich,
-  schätzt die Spitze und trägt die Punkte ein. Darts ziehen (große Bewegung) wird automatisch ignoriert.
-  Falsch erkannt? „Zurück“ und manuell eingeben.
-- **Online gegen Freunde**: „Online-Spiel erstellen“ → Raum-Code/Link teilen → Freunde treten bei.
+- **Spielmodi**: X01 (301/501/701, Single/Double In, Single/Double Out, First to X Legs), **Cricket**, **Training** (Rund um die Uhr)
+- **Eingabe**: Aufnahme-Summe (schnellste Eingabe), einzelne Darts (Single/Double/Triple), Antippen einer Scheibe oder **automatisch per Kamera**
+- **Statistiken** (bleiben auf dem Gerät gespeichert): 3-Dart-Durchschnitt, First 9, Checkout-%, High Finish, 60+/100+/140+/180, MPR (Cricket), Trefferquote (Training), Verlaufskurve
+- **Kamera-Erkennung**: eigener Tab „Kamera“ zum Einrichten und mit Testwürfen. Handy fest vor der Scheibe aufstellen → „Kalibrieren“ →
+  4 Punkte auf den äußeren Doppelring bei 20, 6, 3 und 11 ziehen. Danach werden neue Darts per Bildvergleich erkannt.
+  Darts ziehen (große Bewegung) wird ignoriert. Falsch erkannt? „Zurück“ und manuell eingeben.
+- **Online gegen Freunde**: Spiel wählen → „Online mit Freunden“ → Code/Link teilen → Freunde treten über „Beitreten“ bei.
   Verbindung direkt zwischen den Geräten (WebRTC über PeerJS), kein eigener Server nötig.
-  Jeder wirft auf seine eigene Scheibe, die Punkte werden live synchronisiert.
 
 ## Starten
 Die Kamera funktioniert nur über **HTTPS** (oder localhost). Am einfachsten:
