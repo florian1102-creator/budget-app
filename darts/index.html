@@ -133,6 +133,14 @@ input[type=text]:focus{border-color:var(--ac)}
 .steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:-2px;width:26px;height:26px;border-radius:9px;background:var(--s2);color:var(--tx);display:grid;place-items:center;font-weight:800;font-size:.85rem}
 .chart{width:100%;height:150px;display:block}
 .tlist span{display:inline-block;margin:4px 6px 0 0;padding:6px 10px;border-radius:10px;background:var(--s2);font-weight:800}
+/* Live-Bild */
+.live{margin-top:10px;border-radius:20px;overflow:hidden;background:#000;border:1px solid var(--bd);position:relative}
+.livev{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#000}
+.lvhead{position:absolute;left:10px;top:10px;z-index:2;display:flex;gap:8px;align-items:center;font-weight:700;font-size:.85rem;text-shadow:0 1px 4px #000}
+.lvb{background:var(--rd);color:#fff;padding:3px 8px;border-radius:8px;font-size:.7rem;letter-spacing:.06em;animation:pl 1.6s infinite}
+@keyframes pl{50%{opacity:.55}}
+.lvph{aspect-ratio:16/9;display:grid;place-items:center;color:var(--mu);text-align:center;padding:24px;font-size:.9rem}
+.ib.on{border-color:rgba(239,68,68,.6);color:#fca5a5}
 #hiddenVideo{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 </style>
 </head>
@@ -318,6 +326,7 @@ async function hostGame(game){
     G.state={phase:'lobby',game,cfg:clone(UI.cfg[game]),players:UI.players.map(n=>({id:uid(),name:n,owner:id,online:true}))};
     UI.sheet=null;UI.screen='lobby';render();
   });
+  peer.on('call',c=>Live.incoming(c));
   peer.on('connection',conn=>{
     G.conns.push(conn);
     conn.on('data',d=>hostData(conn,d));
@@ -353,6 +362,7 @@ async function joinGame(code){
   try{await loadPeer();}catch(e){toast(e.message);return;}
   toast('Verbinde…');
   const peer=new Peer();G.peer=peer;
+  peer.on('call',c=>Live.incoming(c));
   const to=setTimeout(()=>{if(!G.hostConn||!G.hostConn.open){toast('Raum nicht gefunden');leave();}},15000);
   peer.on('open',id=>{
     G.mode='guest';G.myId=id;G.room=code;
@@ -368,10 +378,36 @@ async function joinGame(code){
   peer.on('error',e=>{if(e.type==='peer-unavailable'){clearTimeout(to);toast('Raum nicht gefunden');leave();}else toast('Online-Fehler: '+(e.type||e.message));});
 }
 function leave(){
-  try{G.peer&&G.peer.destroy();}catch(_){}
+  Live.reset();try{G.peer&&G.peer.destroy();}catch(_){}
   Object.assign(G,{mode:null,myId:'local',state:null,hist:[],peer:null,conns:[],hostConn:null,room:null});
   if(UI.screen!=='camera')Cam.stop();releaseWake();UI.screen='home';UI.sheet=null;render();
 }
+
+/* =================== Live-Video (WebRTC) =================== */
+const Live={out:{},rem:{},vids:{},src:null,
+  targets(){const s=G.state;if(!G.peer||!G.peer.open||!s||G.mode==='local')return[];
+    return[...new Set(s.players.filter(p=>p.owner!==G.myId&&p.online!==false).map(p=>p.owner))];},
+  sync(){
+    if(this.src!==Cam.stream){this.closeAll();this.src=Cam.stream;}
+    const want=Cam.stream?this.targets():[];
+    for(const id of want)if(!this.out[id]){
+      try{const c=G.peer.call(id,Cam.stream);if(!c)continue;this.out[id]=c;
+        const drop=()=>{if(this.out[id]===c)delete this.out[id];};c.on('close',drop);c.on('error',drop);}catch(_){}}
+    for(const id in this.out)if(!want.includes(id)){try{this.out[id].close();}catch(_){}delete this.out[id];}
+  },
+  closeAll(){for(const id in this.out){try{this.out[id].close();}catch(_){}}this.out={};},
+  incoming(call){
+    call.answer();
+    call.on('stream',st=>{this.rem[call.peer]=st;const v=this.video(call.peer);v.srcObject=st;v.play().catch(()=>{});this.refresh();});
+    const end=()=>{if(this.rem[call.peer]&&this.rem[call.peer]===call.remoteStream){delete this.rem[call.peer];this.refresh();}};
+    call.on('close',end);call.on('error',end);
+  },
+  video(id){let v=this.vids[id];if(!v){v=document.createElement('video');v.muted=true;v.autoplay=true;v.playsInline=true;v.setAttribute('playsinline','');v.className='livev';this.vids[id]=v;}return v;},
+  isLive(id){return id===G.myId?!!Cam.stream:!!this.rem[id];},
+  refresh(){if(UI.screen==='game'||UI.screen==='lobby')render();},
+  mount(slot,id){const st=this.rem[id];if(!st)return false;const v=this.video(id);if(v.srcObject!==st)v.srcObject=st;slot.appendChild(v);v.play().catch(()=>{});return true;},
+  reset(){this.closeAll();this.rem={};this.src=null;for(const k in this.vids)this.vids[k].srcObject=null;this.vids={};}
+};
 
 /* =================== Kamera-Erkennung =================== */
 const BOARD_PTS=[[0,170],[170,0],[0,-170],[-170,0]]; // Mitte Doppel-Außenrand bei 20, 6, 3, 11
@@ -440,13 +476,13 @@ const Cam={
     this.loadCal();
     this.state='need-ref';this.prev=null;this.ref=null;this.wasActive=false;
     this.timer=setInterval(()=>this.tick(),100);
-    this.updateUI();
-    if(!this.Hm){this.toggleCal(true);}
+    this.updateUI();Live.sync();if(UI.screen==='game'||UI.screen==='lobby')render();
+    if(!this.Hm&&document.body.contains(this.box)){this.toggleCal(true);}
   },
   stop(){
     if(this.timer)clearInterval(this.timer);this.timer=null;
     if(this.stream)this.stream.getTracks().forEach(t=>t.stop());this.stream=null;
-    this.calibrating=false;this.updateUI();
+    this.calibrating=false;this.updateUI();Live.sync();
   },
   defaultPts(){const cx=this.W/2,cy=this.H/2,r=this.H*0.4;return[[cx,cy-r],[cx+r,cy],[cx,cy+r],[cx-r,cy]];},
   loadCal(){
@@ -673,7 +709,9 @@ function lobbyHTML(){
   <div class="card" style="margin-top:14px"><div class="mu sm" style="text-align:center">Raum-Code</div><div class="code">${esc(G.room)}</div>
   <div class="row" style="margin-top:10px"><button class="btn pr" style="margin:0" data-a="share" data-l="${esc(link)}">Freunde einladen</button><button class="btn" style="margin:0;flex:0 0 auto;width:auto" data-a="copy" data-l="${esc(G.room)}">Kopieren</button></div></div>
   <div class="sec">Spieler · ${st.players.length}</div>
-  ${st.players.map(p=>`<div class="lrow"><span class="ic">${esc(initials(p.name))}</span><span style="flex:1"><b>${esc(p.name)}</b><small>${p.owner===G.myId?'dieses Gerät':'online'}</small></span><span class="dot ${p.online?'':'off'}"></span></div>`).join('')}
+  ${st.players.map(p=>`<div class="lrow"><span class="ic">${esc(initials(p.name))}</span><span style="flex:1"><b>${esc(p.name)}</b><small>${p.owner===G.myId?'dieses Gerät':'online'}</small></span>${Live.isLive(p.owner)?'<span class="lvb">LIVE</span>':''}<span class="dot ${p.online?'':'off'}"></span></div>`).join('')}
+  <button class="btn ${Cam.stream?'':'bl'}" data-a="liveCam">${Cam.stream?'● Deine Kamera ist live':'📹 Kamera für Live-Bild starten'}</button>
+  <p class="mu sm" style="text-align:center;margin:6px 0 0">Dein Kamerabild sehen die anderen, wenn du am Wurf bist.</p>
   ${isHost?`<button class="btn pr" data-a="startOnline" ${st.players.length<1?'disabled':''}>▶ Spiel starten</button>`:`<div class="wait">Warte, bis der Host das Spiel startet…</div>`}`;
 }
 function gameHTML(){
@@ -684,7 +722,7 @@ function gameHTML(){
   else{bigV=p.target===25?'Bull':p.target;subs=['Ziel','Treffer '+pct(tot(p,'hits'),tot(p,'darts'))];}
   const left=3-st.turn.length,co=g==='x01'&&st.cfg.doubleOut&&p.in&&st.winner==null?checkout(p.score,left):null;
   const tsum=g==='x01'?st.ts.score-p.score:g==='cricket'?st.turn.reduce((a,d)=>a+(CRK.includes(d.s)?d.m:0),0):p.lg.hits-st.ts.hits;
-  let h=`<div class="gtop"><button class="ib" data-a="leave">✕</button><span class="sp">${esc(cfgLabel(g,st.cfg))} · Leg ${st.leg}</span>${G.room?`<span class="pill">${esc(G.room)}</span>`:''}</div>
+  let h=`<div class="gtop"><button class="ib" data-a="leave">✕</button><span class="sp">${esc(cfgLabel(g,st.cfg))} · Leg ${st.leg}</span>${G.room?`<button class="ib ${Cam.stream?'on':''}" data-a="liveCam">${Cam.stream?'● Live':'📹 Kamera'}</button>`:''}</div>
   <div class="hero"><div class="who"><span class="dot ${p.online===false?'off':''}"></span>${esc(p.name)}<span class="sp"></span>${st.cfg.legs>1||p.legs?`<span class="lg">★ ${p.legs}</span>`:''}</div>
     <div class="big num">${bigV}</div>
     <div class="sub">${subs.filter(Boolean).map(s=>`<span>${esc(s)}</span>`).join('')}</div>
@@ -696,7 +734,7 @@ function gameHTML(){
   if(g==='atc')h+=`<div class="atc">${[...Array(20)].map((_,i)=>i+1).concat([25]).map(n=>{const done=p.target===25?n<25:n<p.target;return`<span class="${done?'d':n===p.target?'c':''}">${n===25?'B':n}</span>`;}).join('')}</div>`;
   h+=`<div class="msg">${esc(st.msg||'')}</div>`;
   if(st.winner!=null)return h+resultOverlay(st);
-  if(!me)return h+`<div class="wait">⏳ ${esc(p.name)} ist am Wurf…${p.online===false?'<br><span class="sm">Verbindung getrennt – kann mit gleichem Namen wieder beitreten</span>':''}</div>
+  if(!me)return h+`<div class="live"><div class="lvhead">${Live.isLive(p.owner)?'<span class="lvb">LIVE</span>':''}${esc(p.name)} ist am Wurf</div><div id="liveSlot" data-id="${esc(p.owner)}" data-n="${esc(p.name)}"></div></div><div class="wait" style="padding:12px 0">${p.online===false?'<br><span class="sm">Verbindung getrennt – kann mit gleichem Namen wieder beitreten</span>':''}</div>
     <div class="acts" style="grid-template-columns:1fr"><button data-a="undo">↶ Meinen letzten Wurf zurücknehmen</button></div>`;
   const tabs=(g==='x01'?[['total','Summe']]:[]).concat([['darts','Darts'],['board','Scheibe'],['cam','📷 Kamera']]);
   if(!tabs.some(t=>t[0]===UI.tab))UI.tab='darts';
@@ -835,6 +873,9 @@ function render(){
   $app.classList.toggle('ingame',s==='game'||s==='lobby');
   $tab.innerHTML=['home','stats','camera'].includes(s)?tabbarHTML():'';
   const slot=document.getElementById('camSlot');if(slot)Cam.mount(slot);
+  const ls=document.getElementById('liveSlot');
+  if(ls&&!Live.mount(ls,ls.dataset.id))ls.innerHTML=`<div class="lvph">📷 ${esc(ls.dataset.n)} überträgt gerade kein Kamerabild.<br>Bitte im Spiel oben auf „📹 Kamera“ tippen.</div>`;
+  try{Live.sync();}catch(_){}
   if(s==='game')keepAwake();
 }
 
@@ -864,6 +905,7 @@ function onAct(el,e){
     case'copy':navigator.clipboard&&navigator.clipboard.writeText(el.dataset.l);toast('Kopiert');break;
     case'startOnline':G.state=newGame(G.state.game,G.state.cfg,G.state.players);G.hist=[];UI.screen='game';broadcast();render();break;
     case'leave':if(UI.screen!=='game'||G.state&&G.state.match!=null||confirm('Spiel wirklich verlassen?'))leave();break;
+    case'liveCam':if(!Cam.stream){if(!Cam.box)Cam.build();Cam.start();}else toast('Kamera läuft – zum Ausschalten im Tab „📷 Kamera“ auf Stopp tippen');break;
     case'tab':UI.tab=v;localStorage.setItem('dartcam-tab',v);render();break;
     case'mod':UI.mod=UI.mod===+v?1:+v;render();break;
     case'num':{const n=+v,m=UI.mod;if(n===25&&m===3)break;UI.mod=1;dispatch({type:'throw',s:n,m:n===25?Math.min(m,2):m});if(G.mode==='guest')render();break;}

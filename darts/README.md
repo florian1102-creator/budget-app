@@ -11,6 +11,7 @@ Web-App (eine Datei: `index.html`), läuft im Handy-Browser – keine Installati
   Darts ziehen (große Bewegung) wird ignoriert. Falsch erkannt? „Zurück“ und manuell eingeben.
 - **Online gegen Freunde**: Spiel wählen → „Online mit Freunden“ → Code/Link teilen → Freunde treten über „Beitreten“ bei.
   Verbindung direkt zwischen den Geräten (WebRTC über PeerJS), kein eigener Server nötig.
+- **Live-Kamerabild**: Im Online-Spiel auf „📹 Kamera“ tippen – ist ein Mitspieler am Wurf, siehst du sein Board live.
 
 ## Starten
 Die Kamera funktioniert nur über **HTTPS** (oder localhost). Am einfachsten:
